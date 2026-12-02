@@ -1,0 +1,199 @@
+// Library Management System - OOPS using C++ Lab (25ECE121)
+// Concepts: classes, encapsulation, STL map/vector, file handling
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <map>
+#include <vector>
+#include <algorithm>
+using namespace std;
+
+class Book {
+    int id;
+    string title, author;
+    bool issued;
+public:
+    Book() : id(0), issued(false) {}
+    Book(int i, string t, string a, bool iss = false)
+        : id(i), title(t), author(a), issued(iss) {}
+    int getId() const { return id; }
+    string getTitle() const { return title; }
+    string getAuthor() const { return author; }
+    bool isIssued() const { return issued; }
+    void issue() { issued = true; }
+    void giveBack() { issued = false; }
+    void display() const {
+        cout << "  [" << id << "] " << title << " by " << author
+             << " - " << (issued ? "Issued" : "Available") << "\n";
+    }
+};
+
+class Member {
+    int memberId;
+    string name;
+    vector<int> borrowed;
+public:
+    Member() : memberId(0) {}
+    Member(int i, string n) : memberId(i), name(n) {}
+    int getId() const { return memberId; }
+    string getName() const { return name; }
+    const vector<int>& getBorrowed() const { return borrowed; }
+    void borrow(int bookId) { borrowed.push_back(bookId); }
+    bool giveBack(int bookId) {
+        auto it = find(borrowed.begin(), borrowed.end(), bookId);
+        if (it == borrowed.end()) return false;
+        borrowed.erase(it);
+        return true;
+    }
+    void display() const {
+        cout << "  [" << memberId << "] " << name << " | Borrowed: ";
+        if (borrowed.empty()) cout << "none";
+        for (int b : borrowed) cout << b << " ";
+        cout << "\n";
+    }
+};
+
+class Library {
+    map<int, Book> books;
+    map<int, Member> members;
+    const string bookFile = "books.txt";
+    const string memberFile = "members.txt";
+public:
+    Library() { loadFromFile(); }
+
+    void addBook(int id, const string& title, const string& author) {
+        if (books.count(id)) { cout << "Book ID already exists.\n"; return; }
+        books[id] = Book(id, title, author);
+        saveToFile();
+        cout << "Book added.\n";
+    }
+    void addMember(int id, const string& name) {
+        if (members.count(id)) { cout << "Member ID already exists.\n"; return; }
+        members[id] = Member(id, name);
+        saveToFile();
+        cout << "Member added.\n";
+    }
+    void issueBook(int id, int mid) {
+        auto it = books.find(id);
+        if (it == books.end() || it->second.isIssued()) {
+            cout << "Book not available\n";
+            return;
+        }
+        if (!members.count(mid)) { cout << "Member not found.\n"; return; }
+        it->second.issue();
+        members[mid].borrow(id);
+        saveToFile();
+        cout << "Book issued.\n";
+    }
+    void returnBook(int id, int mid) {
+        auto bt = books.find(id);
+        auto mt = members.find(mid);
+        if (bt == books.end() || mt == members.end() || !mt->second.giveBack(id)) {
+            cout << "Invalid return.\n";
+            return;
+        }
+        bt->second.giveBack();
+        saveToFile();
+        cout << "Book returned.\n";
+    }
+    void searchBook(const string& key) const {
+        bool found = false;
+        for (const auto& p : books) {
+            const Book& b = p.second;
+            if (b.getTitle().find(key) != string::npos ||
+                b.getAuthor().find(key) != string::npos ||
+                to_string(b.getId()) == key) {
+                b.display();
+                found = true;
+            }
+        }
+        if (!found) cout << "No matching book.\n";
+    }
+    void showBooks() const {
+        if (books.empty()) cout << "  (no books)\n";
+        for (const auto& p : books) p.second.display();
+    }
+    void showMembers() const {
+        if (members.empty()) cout << "  (no members)\n";
+        for (const auto& p : members) p.second.display();
+    }
+
+    void saveToFile() const {
+        ofstream bf(bookFile), mf(memberFile);
+        for (const auto& p : books) {
+            const Book& b = p.second;
+            bf << b.getId() << "|" << b.getTitle() << "|" << b.getAuthor()
+               << "|" << b.isIssued() << "\n";
+        }
+        for (const auto& p : members) {
+            const Member& m = p.second;
+            mf << m.getId() << "|" << m.getName();
+            for (int b : m.getBorrowed()) mf << "|" << b;
+            mf << "\n";
+        }
+    }
+    void loadFromFile() {
+        ifstream bf(bookFile), mf(memberFile);
+        string line;
+        while (getline(bf, line)) {
+            stringstream ss(line);
+            string id, t, a, iss;
+            getline(ss, id, '|'); getline(ss, t, '|');
+            getline(ss, a, '|'); getline(ss, iss, '|');
+            if (id.empty()) continue;
+            books[stoi(id)] = Book(stoi(id), t, a, iss == "1");
+        }
+        while (getline(mf, line)) {
+            stringstream ss(line);
+            string id, n, b;
+            getline(ss, id, '|'); getline(ss, n, '|');
+            if (id.empty()) continue;
+            Member m(stoi(id), n);
+            while (getline(ss, b, '|')) m.borrow(stoi(b));
+            members[m.getId()] = m;
+        }
+    }
+};
+
+int main() {
+    Library lib;
+    int choice;
+    do {
+        cout << "\n===== LIBRARY MANAGEMENT SYSTEM =====\n"
+             << "1. Add Book\n2. Add Member\n3. Search Book\n"
+             << "4. Issue Book\n5. Return Book\n"
+             << "6. Show All Books\n7. Show All Members\n0. Exit\n"
+             << "Enter choice: ";
+        if (!(cin >> choice)) break;
+        cin.ignore(1000, '\n');
+        int id, mid; string t, a, key;
+        switch (choice) {
+        case 1:
+            cout << "Book ID: "; cin >> id; cin.ignore(1000, '\n');
+            cout << "Title: "; getline(cin, t);
+            cout << "Author: "; getline(cin, a);
+            lib.addBook(id, t, a); break;
+        case 2:
+            cout << "Member ID: "; cin >> mid; cin.ignore(1000, '\n');
+            cout << "Name: "; getline(cin, t);
+            lib.addMember(mid, t); break;
+        case 3:
+            cout << "Search (id/title/author): "; getline(cin, key);
+            lib.searchBook(key); break;
+        case 4:
+            cout << "Book ID: "; cin >> id;
+            cout << "Member ID: "; cin >> mid;
+            lib.issueBook(id, mid); break;
+        case 5:
+            cout << "Book ID: "; cin >> id;
+            cout << "Member ID: "; cin >> mid;
+            lib.returnBook(id, mid); break;
+        case 6: lib.showBooks(); break;
+        case 7: lib.showMembers(); break;
+        case 0: cout << "Goodbye!\n"; break;
+        default: cout << "Invalid choice.\n";
+        }
+    } while (choice != 0);
+    return 0;
+}
